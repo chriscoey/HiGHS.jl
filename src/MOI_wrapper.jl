@@ -3271,14 +3271,21 @@ function _extract_bound_data(
     colupper::Vector{Float64},
     ::Type{S},
 ) where {S}
-    for c_index in _constraints(src, MOI.VariableIndex, S)
+    list = _constraints(src, MOI.VariableIndex, S)
+    if isempty(list)
+        return
+    end
+    # Look up the (F, S) inner map once, not once per constraint.
+    map_ci = mapping[MOI.VariableIndex, S]
+    _add_sizehint!(map_ci, length(list))
+    for c_index in list
         f = MOI.get(src, MOI.ConstraintFunction(), c_index)
         s = MOI.get(src, MOI.ConstraintSet(), c_index)
         new_f = mapping[f]
         info = _info(dest, new_f)
         _add_bounds(collower, colupper, info.column + 1, s)
         _update_info(info, s)
-        mapping[c_index] = MOI.ConstraintIndex{MOI.VariableIndex,S}(new_f.value)
+        map_ci[c_index] = MOI.ConstraintIndex{MOI.VariableIndex,S}(new_f.value)
     end
     return
 end
@@ -3319,6 +3326,11 @@ function _extract_row_data(
     row = length(rowlower) + 1
     list = _constraints(src, MOI.ScalarAffineFunction{Float64}, S)
     numrows = length(list)
+    if numrows == 0
+        return
+    end
+    map_ci = mapping[F, S]
+    _add_sizehint!(map_ci, numrows)
     _add_sizehint!(rowlower, numrows)
     _add_sizehint!(rowupper, numrows)
     n_terms = 0
@@ -3340,7 +3352,7 @@ function _extract_row_data(
         if MOI.supports(src, MOI.ConstraintName(), MOI.ConstraintIndex{F,S})
             info.name = MOI.get(src, MOI.ConstraintName(), c_index)
         end
-        mapping[c_index] = MOI.ConstraintIndex{F,S}(key.value)
+        map_ci[c_index] = MOI.ConstraintIndex{F,S}(key.value)
     end
     _add_sizehint!(I, n_terms)
     _add_sizehint!(J, n_terms)
